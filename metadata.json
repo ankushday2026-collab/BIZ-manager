@@ -1,0 +1,6 @@
+{
+  "name": "Small Business Entry & Payment Manager",
+  "description": "Mini accounting software for product entries, GST billing, and tracking payments with Admin access limit.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}

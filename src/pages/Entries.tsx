@@ -18,6 +18,8 @@ export default function Entries() {
   // Form state
   const [editId, setEditId] = useState<string | null>(null);
   const [entryDate, setEntryDate] = useState<string>(format(new Date(), 'yyyy-MM-dd'));
+  const [filterDateFrom, setFilterDateFrom] = useState('');
+  const [filterDateTo, setFilterDateTo] = useState('');
   const [username, setUsername] = useState('');
   const [productName, setProductName] = useState('');
   const [quantity, setQuantity] = useState<number | ''>('');
@@ -25,12 +27,31 @@ export default function Entries() {
   const [gstPercentage, setGstPercentage] = useState<number | ''>(18);
   const [paidAmount, setPaidAmount] = useState<number | ''>(0);
 
-  const filteredEntries = entries.filter(
-    (e) =>
+  const filteredEntries = entries.filter((e) => {
+    const matchesSearch =
       e.username.toLowerCase().includes(searchTerm.toLowerCase()) ||
       e.productName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      e.invoiceNumber.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+      e.invoiceNumber.toLowerCase().includes(searchTerm.toLowerCase());
+
+    let matchesDate = true;
+    if (filterDateFrom || filterDateTo) {
+      const entryDate = new Date(e.date);
+      const eDate = new Date(entryDate.getFullYear(), entryDate.getMonth(), entryDate.getDate()).getTime();
+      
+      const from = filterDateFrom ? new Date(filterDateFrom).getTime() : 0;
+      let to = Infinity;
+      if (filterDateTo) {
+        const toStr = new Date(filterDateTo);
+        to = new Date(toStr.getFullYear(), toStr.getMonth(), toStr.getDate(), 23, 59, 59, 999).getTime();
+      }
+
+      if (eDate < from || eDate > to) {
+        matchesDate = false;
+      }
+    }
+
+    return matchesSearch && matchesDate;
+  });
 
   const resetForm = () => {
     setEntryDate(format(new Date(), 'yyyy-MM-dd'));
@@ -89,31 +110,245 @@ export default function Entries() {
 
   const downloadPDF = (entry: typeof entries[0]) => {
     const doc = new jsPDF();
-    doc.setFontSize(20);
-    doc.text('INVOICE', 105, 20, { align: 'center' });
+    
+    // Config
+    const companyName = 'VISHWAKARMA LED';
+    const ownerName = 'Owner: Ankush Vishwakarma';
+    const phone = 'Phone: +91-7570039992';
+
+    // Retrieve uploaded images from localStorage
+    const savedBorder = localStorage.getItem('invoice_border');
+    const savedLogo = localStorage.getItem('invoice_logo');
+    const savedSignature = localStorage.getItem('invoice_signature');
+
+    // 1. Premium Border
+    if (savedBorder) {
+      try {
+        doc.addImage(savedBorder, 'JPEG', 0, 0, 210, 297); // Full A4 size background
+      } catch (e) {
+        console.error('Failed to add border image', e);
+      }
+    } else {
+      // Default Premium Border
+      doc.setDrawColor(37, 99, 235); // Blue Border
+      doc.setLineWidth(0.8);
+      doc.rect(10, 10, 190, 277);
+      doc.setDrawColor(236, 72, 153); // Pink Inner Border
+      doc.setLineWidth(0.3);
+      doc.rect(12, 12, 186, 273);
+
+      // Decorative Corners for Premium Look
+      doc.setDrawColor(37, 99, 235);
+      doc.setLineWidth(1);
+      doc.line(10, 15, 15, 10);
+      doc.line(200, 15, 195, 10);
+      doc.line(10, 282, 15, 287);
+      doc.line(200, 282, 195, 287);
+    }
+
+    // Watermark
+    if (savedLogo) {
+      try {
+        // Render a large faint watermark of the logo
+        doc.saveGraphicsState();
+        doc.setGState(new (doc as any).GState({ opacity: 0.1 }));
+        doc.addImage(savedLogo, 'PNG', 45, 90, 120, 120);
+        doc.restoreGraphicsState();
+      } catch (e) {
+        console.error('Failed to add watermark', e);
+      }
+    } else {
+      const drawWatermark = () => {
+        const centerX = 105;
+        const centerY = 150;
+        doc.setFont('helvetica', 'bold');
+        
+        doc.setFontSize(100);
+        const vText = 'V';
+        const lText = 'L';
+        const vWidth = doc.getTextWidth(vText);
+        const lWidth = doc.getTextWidth(lText);
+        const totalWidth = vWidth + lWidth;
+        const startX = centerX - (totalWidth / 2);
+        
+        // Faded Pink V
+        doc.setTextColor(253, 235, 242);
+        doc.text(vText, startX, centerY);
+        
+        // Faded Blue L
+        doc.setTextColor(235, 242, 253);
+        doc.text(lText, startX + vWidth, centerY);
+        
+        doc.setFontSize(28);
+        doc.setTextColor(245, 245, 245);
+        doc.text('VISHWAKARMA', centerX, centerY + 20, { align: 'center' });
+        doc.text('LED BULBS', centerX, centerY + 32, { align: 'center' });
+        
+        doc.setTextColor(0, 0, 0); // Reset
+      };
+      drawWatermark();
+    }
+
+    // Header Left (Logo)
+    if (savedLogo) {
+      try {
+        doc.addImage(savedLogo, 'PNG', 20, 15, 30, 30);
+      } catch(e) {
+        console.error('Failed to add logo', e);
+      }
+    } else {
+      doc.setFontSize(32);
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(236, 72, 153); // Pink
+      doc.text('V', 20, 28);
+      const vW = doc.getTextWidth('V');
+      doc.setTextColor(37, 99, 235); // Blue
+      doc.text('L', 20 + vW, 28);
+      
+      doc.setFontSize(10);
+      doc.setTextColor(50, 50, 50);
+      doc.text('VISHWAKARMA', 20, 35);
+      doc.text('LED BULBS', 20, 40);
+      
+      doc.setTextColor(0, 0, 0);
+    }
+
+    // Header Right
+    doc.setFontSize(26);
+    doc.setFont('times', 'bolditalic');
+    doc.setTextColor(37, 99, 235); // Blue
+    doc.text(companyName, 185, 22, { align: 'right' });
     
     doc.setFontSize(12);
-    doc.text(`Invoice No: ${entry.invoiceNumber}`, 20, 40);
-    doc.text(`Date: ${format(new Date(entry.date), 'dd MMM yyyy')}`, 20, 50);
-    doc.text(`Customer: ${entry.username}`, 20, 60);
+    doc.setFont('times', 'italic');
+    doc.setTextColor(236, 72, 153); // Pink
+    doc.text(ownerName, 185, 28, { align: 'right' });
+    
+    doc.setFontSize(10);
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(0, 0, 0);
+    doc.text(phone, 185, 34, { align: 'right' });
+    
+    doc.setLineWidth(0.5);
+    doc.setDrawColor(200, 200, 200);
+    doc.line(16, 50, 194, 50);
+
+    // Invoice Number & Date
+    doc.setFontSize(16);
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(37, 99, 235);
+    doc.text('TAX INVOICE', 105, 60, { align: 'center' });
+    doc.setTextColor(0, 0, 0);
+
+    doc.setFontSize(10);
+    doc.setFont('helvetica', 'normal');
+    doc.text(`Invoice No: ${entry.invoiceNumber}`, 20, 70);
+    doc.text(`Date: ${format(new Date(entry.date), 'dd MMM yyyy')}`, 140, 70);
+
+    // Customer
+    doc.setFont('helvetica', 'bold');
+    doc.text(`Billed To:`, 20, 80);
+    doc.setFont('helvetica', 'normal');
+    doc.text(`${entry.username}`, 20, 86);
+
+    const basicAmount = entry.quantity * entry.price;
+    const paid = entry.paidAmount || 0;
+    const finalTotal = entry.finalTotal;
+    const pending = Math.max(0, finalTotal - paid);
+    const advance = Math.max(0, paid - finalTotal);
 
     autoTable(doc, {
-      startY: 70,
-      head: [['Product', 'Qty', 'Rate', 'GST', 'Total', 'Paid', 'Pending']],
+      startY: 95,
+      head: [['Sr', 'Item Name', 'Rate', 'Qty', 'Amount', 'GST %', 'GST Amt', 'Total']],
       body: [
         [
+          '1',
           entry.productName,
-          entry.quantity,
-          formatCurrency(entry.price),
+          formatCurrency(entry.price).replace('₹', 'Rs '),
+          entry.quantity.toString(),
+          formatCurrency(basicAmount).replace('₹', 'Rs '),
           `${entry.gstPercentage}%`,
-          formatCurrency(entry.finalTotal),
-          formatCurrency(entry.paidAmount || 0),
-          formatCurrency(entry.pendingAmount ?? entry.finalTotal),
+          formatCurrency(entry.gstAmount).replace('₹', 'Rs '),
+          formatCurrency(finalTotal).replace('₹', 'Rs '),
         ],
       ],
+      theme: 'grid',
+      headStyles: { fillColor: [37, 99, 235] },
+      margin: { left: 16, right: 16 },
     });
 
-    doc.save(`${entry.invoiceNumber}.pdf`);
+    const finalY = (doc as any).lastAutoTable.finalY + 15;
+
+    doc.setFont('helvetica', 'bold');
+    doc.text('Payment Summary', 120, finalY);
+    
+    doc.setFont('helvetica', 'normal');
+    doc.text(`Total Amount:`, 120, finalY + 8);
+    doc.text(formatCurrency(finalTotal).replace('₹', 'Rs '), 190, finalY + 8, { align: 'right' });
+    
+    doc.text(`Paid Amount:`, 120, finalY + 16);
+    doc.text(formatCurrency(paid).replace('₹', 'Rs '), 190, finalY + 16, { align: 'right' });
+
+    doc.setLineWidth(0.2);
+    doc.line(120, finalY + 20, 190, finalY + 20);
+
+    if (advance > 0) {
+       doc.setFont('helvetica', 'bold');
+       doc.setTextColor(34, 197, 94); // Green
+       doc.text(`Advance Amount:`, 120, finalY + 26);
+       doc.text(formatCurrency(advance).replace('₹', 'Rs '), 190, finalY + 26, { align: 'right' });
+       
+       doc.setTextColor(0, 0, 0);
+       doc.setFont('helvetica', 'normal');
+       doc.text(`Pending Balance:`, 120, finalY + 34);
+       doc.text(formatCurrency(0).replace('₹', 'Rs '), 190, finalY + 34, { align: 'right' });
+    } else {
+       doc.setFont('helvetica', 'bold');
+       doc.setTextColor(239, 68, 68); // Red
+       doc.text(`Pending Balance:`, 120, finalY + 26);
+       doc.text(formatCurrency(pending).replace('₹', 'Rs '), 190, finalY + 26, { align: 'right' });
+    }
+    
+    // Notes
+    doc.setTextColor(0, 0, 0);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9);
+    doc.text('Notes:', 20, finalY);
+    doc.text('1. All disputes are subject to local jurisdiction.', 20, finalY + 6);
+    doc.text('2. Please keep the bill for any returns or exchanges.', 20, finalY + 12);
+    
+    // Footer & Signature
+    doc.setFont('helvetica', 'bold');
+    doc.text('For VISHWAKARMA LED', 190, finalY + 50, { align: 'right' });
+    
+    if (savedSignature) {
+      try {
+        // Place signature above the Authorized Signatory text
+        doc.addImage(savedSignature, 'PNG', 150, finalY + 53, 40, 20);
+      } catch (e) {
+        console.error('Failed to add signature', e);
+      }
+    }
+    
+    doc.setFont('helvetica', 'normal');
+    doc.text('Authorized Signatory', 190, finalY + 75, { align: 'right' });
+
+    // Social Media / Contact Info at bottom
+    doc.setFontSize(10);
+    doc.setFont('times', 'italic');
+    doc.setTextColor(37, 99, 235);
+    // Print above bottom border (bottom border is roughly at 282/287 for decorative)
+    doc.text('Instagram: @vishwakarma_led   |   YouTube: vishwakarma_led', 105, 275, { align: 'center' });
+    
+    doc.setTextColor(0, 0, 0);
+    doc.setDrawColor(200, 200, 200);
+    doc.line(20, 278, 190, 278);
+    
+    doc.setFontSize(8);
+    doc.setFont('helvetica', 'normal');
+    doc.text('Thank you for your business!', 105, 283, { align: 'center' });
+
+    doc.save(`Vishwakarma_LED_Invoice_${entry.invoiceNumber}.pdf`);
   };
 
   const exportToExcel = () => {
@@ -284,16 +519,35 @@ export default function Entries() {
       )}
 
       <Card>
-        <div className="p-4 border-b border-gray-200 dark:border-gray-800 flex flex-col sm:flex-row justify-between items-center gap-4">
-          <div className="relative w-full sm:w-72">
-            <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-gray-500" />
-            <Input
-              type="search"
-              placeholder="Search entries..."
-              className="pl-9"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-            />
+        <div className="p-4 border-b border-gray-200 dark:border-gray-800 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+          <div className="flex flex-col sm:flex-row gap-4 w-full sm:w-auto">
+            <div className="relative w-full sm:w-72">
+              <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-gray-500" />
+              <Input
+                type="search"
+                placeholder="Search entries..."
+                className="pl-9"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+              />
+            </div>
+            <div className="flex items-center gap-2">
+              <Input
+                type="date"
+                value={filterDateFrom}
+                onChange={(e) => setFilterDateFrom(e.target.value)}
+                title="Start Date"
+                className="w-full sm:w-auto"
+              />
+              <span className="text-gray-500 text-sm">to</span>
+              <Input
+                type="date"
+                value={filterDateTo}
+                onChange={(e) => setFilterDateTo(e.target.value)}
+                title="End Date"
+                className="w-full sm:w-auto"
+              />
+            </div>
           </div>
           <div className="text-sm text-gray-500 font-medium">
             Total Entries: {filteredEntries.length}

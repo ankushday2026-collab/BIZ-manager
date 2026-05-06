@@ -4,8 +4,9 @@ import { ThemeProvider, useTheme } from './context/ThemeContext';
 import { AppProvider } from './context/AppContext';
 import Login from './pages/Login';
 import Entries from './pages/Entries';
-import Payments from './pages/Payments';
-import { LogOut, Moon, Sun, Package, FileSpreadsheet, Wallet } from 'lucide-react';
+import Calculator from './pages/Calculator';
+import Settings from './pages/Settings';
+import { LogOut, Moon, Sun, Package, FileSpreadsheet, Calculator as CalcIcon, Settings as SettingsIcon } from 'lucide-react';
 
 function Layout({ children }: { children: React.ReactNode }) {
   const { theme, toggleTheme } = useTheme();
@@ -18,7 +19,8 @@ function Layout({ children }: { children: React.ReactNode }) {
 
   const navLinks = [
     { name: 'Entries', path: '/', icon: FileSpreadsheet },
-    { name: 'Payments', path: '/payments', icon: Wallet },
+    { name: 'GST Calculator', path: '/calculator', icon: CalcIcon },
+    { name: 'Settings', path: '/settings', icon: SettingsIcon },
   ];
 
   return (
@@ -97,7 +99,8 @@ function MainApp() {
       <Layout>
         <Routes>
           <Route path="/" element={<Entries />} />
-          <Route path="/payments" element={<Payments />} />
+          <Route path="/calculator" element={<Calculator />} />
+          <Route path="/settings" element={<Settings />} />
         </Routes>
       </Layout>
     </Router>

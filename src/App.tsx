@@ -33,7 +33,7 @@ function Layout({ children }: { children: React.ReactNode }) {
               <div className="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center text-white shadow-sm">
                 <Package className="w-5 h-5" />
               </div>
-              <span className="font-bold text-lg hidden sm:block">BizManager</span>
+              <span className="font-bold text-lg hidden sm:block">Billing Calculator with GST</span>
             </div>
 
             <nav className="flex space-x-1 sm:space-x-4">

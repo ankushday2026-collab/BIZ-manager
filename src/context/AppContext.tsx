@@ -7,6 +7,7 @@ export interface Entry {
   invoiceNumber: string;
   date: string;
   username: string;
+  whatsappNumber?: string;
   productName: string;
   quantity: number;
   price: number;
@@ -16,6 +17,8 @@ export interface Entry {
   finalTotal: number;
   paidAmount: number;
   pendingAmount: number;
+  warrantyType?: 'Warranty' | 'Guarantee' | 'None';
+  warranty?: string;
 }
 
 export interface PaymentRecord {
@@ -25,13 +28,20 @@ export interface PaymentRecord {
   date: string;
 }
 
+export interface AppSettings {
+  shopName: string;
+  shopAddress: string;
+}
+
 interface AppState {
   entries: Entry[];
   payments: PaymentRecord[];
+  settings: AppSettings;
   addEntry: (entry: Omit<Entry, 'id' | 'invoiceNumber' | 'totalAmount' | 'gstAmount' | 'finalTotal' | 'pendingAmount'>) => void;
   updateEntry: (id: string, entry: Omit<Entry, 'id' | 'invoiceNumber' | 'totalAmount' | 'gstAmount' | 'finalTotal' | 'pendingAmount'>) => void;
   deleteEntry: (id: string) => void;
   addPayment: (username: string, amount: number, date?: string) => void;
+  updateSettings: (settings: AppSettings) => void;
 }
 
 const AppContext = createContext<AppState | undefined>(undefined);
@@ -39,6 +49,14 @@ const AppContext = createContext<AppState | undefined>(undefined);
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [entries, setEntries] = useLocalStorage<Entry[]>('app_entries', []);
   const [payments, setPayments] = useLocalStorage<PaymentRecord[]>('app_payments', []);
+  const [settings, setSettings] = useLocalStorage<AppSettings>('app_settings', {
+    shopName: 'VISHWAKARMA LED',
+    shopAddress: '',
+  });
+
+  const updateSettings = (newSettings: AppSettings) => {
+    setSettings(newSettings);
+  };
 
   const addEntry = (data: Omit<Entry, 'id' | 'invoiceNumber' | 'totalAmount' | 'gstAmount' | 'finalTotal' | 'pendingAmount'>) => {
     const totalAmount = data.quantity * data.price;
@@ -102,10 +120,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       value={{
         entries,
         payments,
+        settings,
         addEntry,
         updateEntry,
         deleteEntry,
         addPayment,
+        updateSettings,
       }}
     >
       {children}

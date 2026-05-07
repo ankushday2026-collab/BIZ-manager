@@ -8,10 +8,10 @@ import { format } from 'date-fns';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import * as XLSX from 'xlsx';
-import { FileDown, FileText, Search, Plus, Trash2, Edit } from 'lucide-react';
+import { FileDown, FileText, Search, Plus, Trash2, Edit, MessageCircle } from 'lucide-react';
 
 export default function Entries() {
-  const { entries, addEntry, updateEntry, deleteEntry, payments } = useAppContext();
+  const { entries, addEntry, updateEntry, deleteEntry, payments, settings } = useAppContext();
   const [searchTerm, setSearchTerm] = useState('');
   const [isFormOpen, setIsFormOpen] = useState(false);
   
@@ -21,11 +21,14 @@ export default function Entries() {
   const [filterDateFrom, setFilterDateFrom] = useState('');
   const [filterDateTo, setFilterDateTo] = useState('');
   const [username, setUsername] = useState('');
+  const [whatsappNumber, setWhatsappNumber] = useState('');
   const [productName, setProductName] = useState('');
-  const [quantity, setQuantity] = useState<number | ''>('');
-  const [price, setPrice] = useState<number | ''>('');
-  const [gstPercentage, setGstPercentage] = useState<number | ''>(18);
-  const [paidAmount, setPaidAmount] = useState<number | ''>(0);
+  const [quantity, setQuantity] = useState<number | string>('');
+  const [price, setPrice] = useState<number | string>('');
+  const [gstPercentage, setGstPercentage] = useState<number | string>(18);
+  const [paidAmount, setPaidAmount] = useState<number | string>(0);
+  const [warrantyType, setWarrantyType] = useState<'Warranty' | 'Guarantee' | 'None'>('None');
+  const [warranty, setWarranty] = useState('');
 
   const filteredEntries = entries.filter((e) => {
     const matchesSearch =
@@ -56,10 +59,13 @@ export default function Entries() {
   const resetForm = () => {
     setEntryDate(format(new Date(), 'yyyy-MM-dd'));
     setUsername('');
+    setWhatsappNumber('');
     setProductName('');
     setQuantity('');
     setPrice('');
     setPaidAmount(0);
+    setWarrantyType('None');
+    setWarranty('');
     setEditId(null);
     setIsFormOpen(false);
   };
@@ -71,11 +77,14 @@ export default function Entries() {
     const entryData = {
       date: new Date(entryDate).toISOString(),
       username,
+      whatsappNumber,
       productName,
       quantity: Number(quantity),
       price: Number(price),
       gstPercentage: Number(gstPercentage),
       paidAmount: Number(paidAmount) || 0,
+      warrantyType,
+      warranty,
     };
 
     if (editId) {
@@ -92,11 +101,14 @@ export default function Entries() {
     setEditId(entry.id);
     setEntryDate(format(new Date(entry.date), 'yyyy-MM-dd'));
     setUsername(entry.username);
+    setWhatsappNumber(entry.whatsappNumber || '');
     setProductName(entry.productName);
     setQuantity(entry.quantity);
     setPrice(entry.price);
     setGstPercentage(entry.gstPercentage);
     setPaidAmount(entry.paidAmount || 0);
+    setWarrantyType(entry.warrantyType || 'None');
+    setWarranty(entry.warranty || '');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -108,13 +120,12 @@ export default function Entries() {
     return 'Unpaid';
   };
 
-  const downloadPDF = (entry: typeof entries[0]) => {
+  const generateInvoiceDoc = (entry: typeof entries[0]) => {
     const doc = new jsPDF();
-    
-    // Config
-    const companyName = 'VISHWAKARMA LED';
+    const companyName = settings?.shopName || 'VISHWAKARMA LED';
     const ownerName = 'Owner: Ankush Vishwakarma';
     const phone = 'Phone: +91-7570039992';
+    const shopAddressStr = settings?.shopAddress || '';
 
     // Retrieve uploaded images from localStorage
     const savedBorder = localStorage.getItem('invoice_border');
@@ -229,27 +240,42 @@ export default function Entries() {
     doc.setTextColor(0, 0, 0);
     doc.text(phone, 185, 34, { align: 'right' });
     
+    let currentY = 40;
+    if (shopAddressStr) {
+      doc.setFontSize(9);
+      doc.setTextColor(100, 100, 100);
+      const splitAddress = doc.splitTextToSize(shopAddressStr, 80);
+      doc.text(splitAddress, 185, currentY, { align: 'right' });
+      currentY += splitAddress.length * 4 + 2;
+    } else {
+      currentY = 50;
+    }
+    
     doc.setLineWidth(0.5);
     doc.setDrawColor(200, 200, 200);
-    doc.line(16, 50, 194, 50);
+    const headerBottomY = Math.max(50, currentY);
+    doc.line(16, headerBottomY, 194, headerBottomY);
 
     // Invoice Number & Date
     doc.setFontSize(16);
     doc.setFont('helvetica', 'bold');
     doc.setTextColor(37, 99, 235);
-    doc.text('TAX INVOICE', 105, 60, { align: 'center' });
+    doc.text('TAX INVOICE', 105, headerBottomY + 10, { align: 'center' });
     doc.setTextColor(0, 0, 0);
 
     doc.setFontSize(10);
     doc.setFont('helvetica', 'normal');
-    doc.text(`Invoice No: ${entry.invoiceNumber}`, 20, 70);
-    doc.text(`Date: ${format(new Date(entry.date), 'dd MMM yyyy')}`, 140, 70);
+    doc.text(`Invoice No: ${entry.invoiceNumber}`, 20, headerBottomY + 20);
+    doc.text(`Date: ${format(new Date(entry.date), 'dd MMM yyyy')}`, 140, headerBottomY + 20);
 
     // Customer
     doc.setFont('helvetica', 'bold');
-    doc.text(`Billed To:`, 20, 80);
+    doc.text(`Billed To:`, 20, headerBottomY + 30);
     doc.setFont('helvetica', 'normal');
-    doc.text(`${entry.username}`, 20, 86);
+    doc.text(`${entry.username}`, 20, headerBottomY + 36);
+    if (entry.whatsappNumber) {
+      doc.text(`WhatsApp: ${entry.whatsappNumber}`, 20, headerBottomY + 42);
+    }
 
     const basicAmount = entry.quantity * entry.price;
     const paid = entry.paidAmount || 0;
@@ -258,7 +284,7 @@ export default function Entries() {
     const advance = Math.max(0, paid - finalTotal);
 
     autoTable(doc, {
-      startY: 95,
+      startY: entry.whatsappNumber ? headerBottomY + 50 : headerBottomY + 45,
       head: [['Sr', 'Item Name', 'Rate', 'Qty', 'Amount', 'GST %', 'GST Amt', 'Total']],
       body: [
         [
@@ -292,30 +318,46 @@ export default function Entries() {
     doc.setLineWidth(0.2);
     doc.line(120, finalY + 20, 190, finalY + 20);
 
+    let offsetSummary = finalY + 20;
+
     if (advance > 0) {
        doc.setFont('helvetica', 'bold');
        doc.setTextColor(34, 197, 94); // Green
-       doc.text(`Advance Amount:`, 120, finalY + 26);
-       doc.text(formatCurrency(advance).replace('₹', 'Rs '), 190, finalY + 26, { align: 'right' });
+       doc.text(`Advance Amount:`, 120, offsetSummary + 6);
+       doc.text(formatCurrency(advance).replace('₹', 'Rs '), 190, offsetSummary + 6, { align: 'right' });
        
        doc.setTextColor(0, 0, 0);
        doc.setFont('helvetica', 'normal');
-       doc.text(`Pending Balance:`, 120, finalY + 34);
-       doc.text(formatCurrency(0).replace('₹', 'Rs '), 190, finalY + 34, { align: 'right' });
+       doc.text(`Pending Balance:`, 120, offsetSummary + 14);
+       doc.text(formatCurrency(0).replace('₹', 'Rs '), 190, offsetSummary + 14, { align: 'right' });
     } else {
        doc.setFont('helvetica', 'bold');
        doc.setTextColor(239, 68, 68); // Red
-       doc.text(`Pending Balance:`, 120, finalY + 26);
-       doc.text(formatCurrency(pending).replace('₹', 'Rs '), 190, finalY + 26, { align: 'right' });
+       doc.text(`Pending Balance:`, 120, offsetSummary + 6);
+       doc.text(formatCurrency(pending).replace('₹', 'Rs '), 190, offsetSummary + 6, { align: 'right' });
     }
     
-    // Notes
+    // Notes & Warranty
     doc.setTextColor(0, 0, 0);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(10);
+    
+    const coverageText = entry.warrantyType && entry.warrantyType !== 'None' 
+      ? (`${entry.warranty || ''} ${entry.warrantyType}`).trim()
+      : entry.warranty;
+
+    if (coverageText) {
+      doc.text(`Warranty/Guarantee:`, 20, finalY);
+      doc.setFont('helvetica', 'normal');
+      doc.text(coverageText, 20, finalY + 6);
+    }
+
+    const noteY = coverageText ? finalY + 16 : finalY;
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(9);
-    doc.text('Notes:', 20, finalY);
-    doc.text('1. All disputes are subject to local jurisdiction.', 20, finalY + 6);
-    doc.text('2. Please keep the bill for any returns or exchanges.', 20, finalY + 12);
+    doc.text('Notes:', 20, noteY);
+    doc.text('1. All disputes are subject to local jurisdiction.', 20, noteY + 6);
+    doc.text('2. Please keep the bill for any returns or exchanges.', 20, noteY + 12);
     
     // Footer & Signature
     doc.setFont('helvetica', 'bold');
@@ -338,7 +380,7 @@ export default function Entries() {
     doc.setFont('times', 'italic');
     doc.setTextColor(37, 99, 235);
     // Print above bottom border (bottom border is roughly at 282/287 for decorative)
-    doc.text('Instagram: @vishwakarma_led   |   YouTube: vishwakarma_led', 105, 275, { align: 'center' });
+    doc.text('Instagram: @vishwakarma_led   |   YouTube: @vishwakarma_led', 105, 275, { align: 'center' });
     
     doc.setTextColor(0, 0, 0);
     doc.setDrawColor(200, 200, 200);
@@ -348,6 +390,75 @@ export default function Entries() {
     doc.setFont('helvetica', 'normal');
     doc.text('Thank you for your business!', 105, 283, { align: 'center' });
 
+    return doc;
+  };
+
+  const sendWhatsApp = (entry: typeof entries[0]) => {
+    if (!entry.whatsappNumber) {
+      alert("Please add a WhatsApp number for this customer first.");
+      return;
+    }
+    
+    let coverageText = 'N/A';
+    if (entry.warrantyType && entry.warrantyType !== 'None') {
+      coverageText = `${entry.warranty || ''} ${entry.warrantyType}`.trim();
+    } else if (entry.warranty) {
+      coverageText = entry.warranty;
+    }
+
+    const shopNameMsg = settings?.shopName || 'VISHWAKARMA LED';
+    const shopAddressMsg = settings?.shopAddress ? `*Shop Address:* ${settings.shopAddress}\n` : '';
+
+    const message = `*${shopNameMsg}*
+_Tax Invoice Details_
+
+*Date:* ${format(new Date(entry.date), 'dd MMM yyyy')}
+*Invoice No:* ${entry.invoiceNumber}
+
+*Customer:* ${entry.username}
+*Phone:* ${entry.whatsappNumber}
+
+*Product:* ${entry.productName}
+*Quantity:* ${entry.quantity}
+*Price/Unit:* ${formatCurrency(entry.price)}
+*Total Amount:* ${formatCurrency(entry.finalTotal)}
+*Advance Paid:* ${formatCurrency(entry.paidAmount || 0)}
+*Pending Balance:* ${formatCurrency(Math.max(0, entry.finalTotal - (entry.paidAmount || 0)))}
+*Coverage:* ${coverageText}
+${shopAddressMsg}
+Thank you for your business!`;
+
+    const fileName = `Vishwakarma_LED_Invoice_${entry.invoiceNumber}.pdf`;
+
+    try {
+      const doc = generateInvoiceDoc(entry);
+      
+      const cleanNumber = entry.whatsappNumber.replace(/\D/g, '');
+      const finalNumber = cleanNumber.length === 10 ? `91${cleanNumber}` : cleanNumber;
+      const encodedMessage = encodeURIComponent(message);
+
+      // Download the PDF directly
+      doc.save(fileName);
+      
+      // Open WhatsApp directly without any delay to bypass popup blockers
+      window.open(`https://wa.me/${finalNumber}?text=${encodedMessage}`, '_blank');
+      
+      setTimeout(() => {
+        alert('✅ Invoice PDF Download ho gaya hai!\n\nCustomer ka WhatsApp open ho raha hai.\n\nBrowser ki security restrictions ki wajah se PDF chat mein auto-attach nahi hota. Kripya apne WhatsApp chat mein "Attachment (📎)" button daba kar abhi download hui PDF manually bhej dein.');
+      }, 1000);
+      
+    } catch (err) {
+      console.error("Error generating invoice or opening WhatsApp", err);
+      // Failsafe simple wa.me fallback
+      const cleanNumber = entry.whatsappNumber.replace(/\D/g, '');
+      const finalNumber = cleanNumber.length === 10 ? `91${cleanNumber}` : cleanNumber;
+      const encodedMessage = encodeURIComponent(message);
+      window.open(`https://wa.me/${finalNumber}?text=${encodedMessage}`, '_blank');
+    }
+  };
+
+  const downloadPDF = (entry: typeof entries[0]) => {
+    const doc = generateInvoiceDoc(entry);
     doc.save(`Vishwakarma_LED_Invoice_${entry.invoiceNumber}.pdf`);
   };
 
@@ -428,6 +539,15 @@ export default function Entries() {
                   />
                 </div>
                 <div className="space-y-2">
+                  <Label htmlFor="whatsappNumber">WhatsApp Number</Label>
+                  <Input
+                    id="whatsappNumber"
+                    value={whatsappNumber}
+                    onChange={(e) => setWhatsappNumber(e.target.value)}
+                    placeholder="e.g. 9876543210"
+                  />
+                </div>
+                <div className="space-y-2">
                   <Label htmlFor="productName">Product Name</Label>
                   <Input
                     id="productName"
@@ -437,13 +557,38 @@ export default function Entries() {
                   />
                 </div>
                 <div className="space-y-2">
+                  <Label htmlFor="warrantyType">Coverage Type</Label>
+                  <select
+                    id="warrantyType"
+                    className="flex h-10 w-full rounded-md border border-gray-300 bg-transparent px-3 py-2 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-700 dark:bg-gray-900"
+                    value={warrantyType}
+                    onChange={(e) => setWarrantyType(e.target.value as any)}
+                  >
+                    <option value="None">No Warranty/Guarantee</option>
+                    <option value="Warranty">Warranty</option>
+                    <option value="Guarantee">Guarantee</option>
+                  </select>
+                </div>
+                {warrantyType !== 'None' && (
+                  <div className="space-y-2">
+                    <Label htmlFor="warranty">Duration</Label>
+                    <Input
+                      id="warranty"
+                      value={warranty}
+                      onChange={(e) => setWarranty(e.target.value)}
+                      placeholder="e.g. 2 Years, 12 Months"
+                    />
+                  </div>
+                )}
+                <div className="space-y-2">
                   <Label htmlFor="quantity">Quantity</Label>
                   <Input
                     id="quantity"
                     type="number"
                     min="1"
+                    step="any"
                     value={quantity}
-                    onChange={(e) => setQuantity(e.target.value ? Number(e.target.value) : '')}
+                    onChange={(e) => setQuantity(e.target.value)}
                     required
                   />
                 </div>
@@ -453,8 +598,9 @@ export default function Entries() {
                     id="price"
                     type="number"
                     min="0"
+                    step="any"
                     value={price}
-                    onChange={(e) => setPrice(e.target.value ? Number(e.target.value) : '')}
+                    onChange={(e) => setPrice(e.target.value)}
                     required
                   />
                 </div>
@@ -464,19 +610,21 @@ export default function Entries() {
                     id="gst"
                     type="number"
                     min="0"
+                    step="any"
                     value={gstPercentage}
-                    onChange={(e) => setGstPercentage(e.target.value ? Number(e.target.value) : '')}
+                    onChange={(e) => setGstPercentage(e.target.value)}
                     required
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="paidAmount">Amount Paid Now (₹)</Label>
+                  <Label htmlFor="paidAmount">Advance / Paid Amount (₹)</Label>
                   <Input
                     id="paidAmount"
                     type="number"
                     min="0"
+                    step="any"
                     value={paidAmount}
-                    onChange={(e) => setPaidAmount(e.target.value ? Number(e.target.value) : '')}
+                    onChange={(e) => setPaidAmount(e.target.value)}
                   />
                 </div>
               </div>
@@ -561,7 +709,7 @@ export default function Entries() {
                 <th className="px-4 py-4 font-medium">Customer</th>
                 <th className="px-4 py-4 font-medium">Product</th>
                 <th className="px-4 py-4 font-medium text-right">Total</th>
-                <th className="px-4 py-4 font-medium text-right text-green-600">Paid</th>
+                <th className="px-4 py-4 font-medium text-right text-green-600">Adv / Paid</th>
                 <th className="px-4 py-4 font-medium text-right text-red-500">Pending</th>
                 <th className="px-4 py-4 font-medium text-center">Status</th>
                 <th className="px-4 py-4 font-medium text-right">Actions</th>
@@ -613,6 +761,9 @@ export default function Entries() {
                       </td>
                       <td className="px-4 py-4 text-right">
                         <div className="flex items-center justify-end gap-1">
+                          <Button variant="ghost" size="icon" onClick={() => sendWhatsApp(entry)} title="Send on WhatsApp" className="w-8 h-8 hover:text-green-600 dark:hover:text-green-400">
+                            <MessageCircle className="w-4 h-4 text-green-500" />
+                          </Button>
                           <Button variant="ghost" size="icon" onClick={() => downloadPDF(entry)} title="Download Invoice" className="w-8 h-8">
                             <FileText className="w-4 h-4 text-blue-600 dark:text-blue-400" />
                           </Button>
@@ -669,7 +820,7 @@ export default function Entries() {
                   <div className="flex items-center justify-between pt-1">
                     <div className="flex gap-4">
                       <div>
-                        <p className="text-[10px] text-gray-500 uppercase font-semibold">Paid</p>
+                        <p className="text-[10px] text-gray-500 uppercase font-semibold">Adv/Paid</p>
                         <p className="font-medium text-green-600 dark:text-green-500 text-sm">{formatCurrency(entry.paidAmount || 0)}</p>
                       </div>
                       <div>
@@ -678,6 +829,9 @@ export default function Entries() {
                       </div>
                     </div>
                     <div className="flex gap-1">
+                      <Button variant="ghost" size="icon" onClick={() => sendWhatsApp(entry)} title="Send on WhatsApp" className="w-8 h-8 text-green-600 dark:text-green-400 bg-green-50 dark:bg-green-900/20">
+                        <MessageCircle className="w-4 h-4" />
+                      </Button>
                       <Button variant="ghost" size="icon" onClick={() => downloadPDF(entry)} title="Download Invoice" className="w-8 h-8">
                         <FileText className="w-4 h-4 text-blue-600 dark:text-blue-400" />
                       </Button>

@@ -2,18 +2,35 @@ import React, { useState, useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Label } from '../components/ui/Input';
-import { Upload, Trash2, Image as ImageIcon } from 'lucide-react';
+import { Input } from '../components/ui/Input';
+import { Upload, Trash2, Image as ImageIcon, Save } from 'lucide-react';
+import { useAppContext } from '../context/AppContext';
 
 export default function Settings() {
+  const { settings, updateSettings } = useAppContext();
   const [logo, setLogo] = useState<string | null>(null);
   const [signature, setSignature] = useState<string | null>(null);
   const [border, setBorder] = useState<string | null>(null);
+  
+  const [shopName, setShopName] = useState(settings.shopName);
+  const [shopAddress, setShopAddress] = useState(settings.shopAddress);
+  const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
     setLogo(localStorage.getItem('invoice_logo'));
     setSignature(localStorage.getItem('invoice_signature'));
     setBorder(localStorage.getItem('invoice_border'));
   }, []);
+
+  const handleSaveSettings = () => {
+    setIsSaving(true);
+    updateSettings({
+      ...settings,
+      shopName,
+      shopAddress
+    });
+    setTimeout(() => setIsSaving(false), 500);
+  };
 
   const handleImageUpload = (
     e: React.ChangeEvent<HTMLInputElement>,
@@ -91,9 +108,41 @@ export default function Settings() {
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-gray-900 dark:text-gray-100">Invoice Settings</h1>
         <p className="text-sm text-gray-500 dark:text-gray-400">
-          Customize your invoice appearance with a premium logo, signature, and decorative border.
+          Customize your invoice appearance with your business details, logo, signature, and decorative border.
         </p>
       </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg">Business Details</CardTitle>
+          <p className="text-sm text-gray-500 dark:text-gray-400">These details will appear on every invoice.</p>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="space-y-2">
+            <Label htmlFor="shopName">Shop Name</Label>
+            <Input 
+              id="shopName" 
+              value={shopName} 
+              onChange={(e) => setShopName(e.target.value)} 
+              placeholder="e.g. VISHWAKARMA LED"
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="shopAddress">Shop Address</Label>
+            <textarea
+              id="shopAddress"
+              className="flex min-h-[80px] w-full rounded-md border border-gray-300 bg-transparent px-3 py-2 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-700 dark:bg-gray-900"
+              value={shopAddress}
+              onChange={(e) => setShopAddress(e.target.value)}
+              placeholder="Enter your complete shop address here..."
+            />
+          </div>
+          <Button onClick={handleSaveSettings} disabled={isSaving}>
+            <Save className="w-4 h-4 mr-2" />
+            {isSaving ? 'Saving...' : 'Save Details'}
+          </Button>
+        </CardContent>
+      </Card>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         {renderImageUploader(

@@ -1,6 +1,6 @@
 {
-  "name": "BizManager entry & payment system",
-  "short_name": "BizManager",
+  "name": "Billing Calculator with GST",
+  "short_name": "Billing Calculator",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#ffffff",

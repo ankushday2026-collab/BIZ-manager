@@ -8,7 +8,7 @@ import { format } from 'date-fns';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import * as XLSX from 'xlsx';
-import { FileDown, FileText, Search, Plus, Trash2, Edit, MessageCircle } from 'lucide-react';
+import { FileDown, FileText, Search, Plus, Trash2, Edit, MessageCircle, ArrowDown, ArrowUp } from 'lucide-react';
 
 export default function Entries() {
   const { entries, addEntry, updateEntry, deleteEntry, payments, settings } = useAppContext();
@@ -18,13 +18,14 @@ export default function Entries() {
   // Form state
   const [editId, setEditId] = useState<string | null>(null);
   const [entryDate, setEntryDate] = useState<string>(format(new Date(), 'yyyy-MM-dd'));
-  const [filterDateFrom, setFilterDateFrom] = useState('');
-  const [filterDateTo, setFilterDateTo] = useState('');
+  const [filterDate, setFilterDate] = useState('');
+  const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
   const [username, setUsername] = useState('');
   const [whatsappNumber, setWhatsappNumber] = useState('');
   const [productName, setProductName] = useState('');
   const [quantity, setQuantity] = useState<number | string>('');
   const [price, setPrice] = useState<number | string>('');
+  const [discountPercentage, setDiscountPercentage] = useState<number | string>(0);
   const [gstPercentage, setGstPercentage] = useState<number | string>(18);
   const [paidAmount, setPaidAmount] = useState<number | string>(0);
   const [warrantyType, setWarrantyType] = useState<'Warranty' | 'Guarantee' | 'None'>('None');
@@ -37,23 +38,23 @@ export default function Entries() {
       e.invoiceNumber.toLowerCase().includes(searchTerm.toLowerCase());
 
     let matchesDate = true;
-    if (filterDateFrom || filterDateTo) {
-      const entryDate = new Date(e.date);
-      const eDate = new Date(entryDate.getFullYear(), entryDate.getMonth(), entryDate.getDate()).getTime();
+    if (filterDate) {
+      const entryDateObj = new Date(e.date);
+      const eDate = new Date(entryDateObj.getFullYear(), entryDateObj.getMonth(), entryDateObj.getDate()).getTime();
       
-      const from = filterDateFrom ? new Date(filterDateFrom).getTime() : 0;
-      let to = Infinity;
-      if (filterDateTo) {
-        const toStr = new Date(filterDateTo);
-        to = new Date(toStr.getFullYear(), toStr.getMonth(), toStr.getDate(), 23, 59, 59, 999).getTime();
-      }
+      const filterDateObj = new Date(filterDate);
+      const fDate = new Date(filterDateObj.getFullYear(), filterDateObj.getMonth(), filterDateObj.getDate()).getTime();
 
-      if (eDate < from || eDate > to) {
+      if (eDate !== fDate) {
         matchesDate = false;
       }
     }
 
     return matchesSearch && matchesDate;
+  }).sort((a, b) => {
+    const timeA = new Date(a.date).getTime();
+    const timeB = new Date(b.date).getTime();
+    return sortOrder === 'desc' ? timeB - timeA : timeA - timeB;
   });
 
   const resetForm = () => {
@@ -63,6 +64,7 @@ export default function Entries() {
     setProductName('');
     setQuantity('');
     setPrice('');
+    setDiscountPercentage(0);
     setPaidAmount(0);
     setWarrantyType('None');
     setWarranty('');
@@ -81,6 +83,7 @@ export default function Entries() {
       productName,
       quantity: Number(quantity),
       price: Number(price),
+      discountPercentage: Number(discountPercentage) || 0,
       gstPercentage: Number(gstPercentage),
       paidAmount: Number(paidAmount) || 0,
       warrantyType,
@@ -105,6 +108,7 @@ export default function Entries() {
     setProductName(entry.productName);
     setQuantity(entry.quantity);
     setPrice(entry.price);
+    setDiscountPercentage(entry.discountPercentage || 0);
     setGstPercentage(entry.gstPercentage);
     setPaidAmount(entry.paidAmount || 0);
     setWarrantyType(entry.warrantyType || 'None');
@@ -277,7 +281,9 @@ export default function Entries() {
       doc.text(`WhatsApp: ${entry.whatsappNumber}`, 20, headerBottomY + 42);
     }
 
-    const basicAmount = entry.quantity * entry.price;
+    const subtotalAmount = entry.quantity * entry.price;
+    const discountAmount = entry.discountAmount || 0;
+    const postDiscountAmount = subtotalAmount - discountAmount;
     const paid = entry.paidAmount || 0;
     const finalTotal = entry.finalTotal;
     const pending = Math.max(0, finalTotal - paid);
@@ -285,14 +291,15 @@ export default function Entries() {
 
     autoTable(doc, {
       startY: entry.whatsappNumber ? headerBottomY + 50 : headerBottomY + 45,
-      head: [['Sr', 'Item Name', 'Rate', 'Qty', 'Amount', 'GST %', 'GST Amt', 'Total']],
+      head: [['Sr', 'Item Name', 'Rate', 'Qty', 'Amount', 'Disc', 'GST %', 'GST Amt', 'Total']],
       body: [
         [
           '1',
           entry.productName,
           formatCurrency(entry.price).replace('₹', 'Rs '),
           entry.quantity.toString(),
-          formatCurrency(basicAmount).replace('₹', 'Rs '),
+          formatCurrency(subtotalAmount).replace('₹', 'Rs '),
+          entry.discountPercentage ? `${entry.discountPercentage}%` : '0%',
           `${entry.gstPercentage}%`,
           formatCurrency(entry.gstAmount).replace('₹', 'Rs '),
           formatCurrency(finalTotal).replace('₹', 'Rs '),
@@ -309,34 +316,55 @@ export default function Entries() {
     doc.text('Payment Summary', 120, finalY);
     
     doc.setFont('helvetica', 'normal');
-    doc.text(`Total Amount:`, 120, finalY + 8);
-    doc.text(formatCurrency(finalTotal).replace('₹', 'Rs '), 190, finalY + 8, { align: 'right' });
+    let summaryY = finalY + 8;
     
-    doc.text(`Paid Amount:`, 120, finalY + 16);
-    doc.text(formatCurrency(paid).replace('₹', 'Rs '), 190, finalY + 16, { align: 'right' });
+    doc.text(`Subtotal:`, 120, summaryY);
+    doc.text(formatCurrency(subtotalAmount).replace('₹', 'Rs '), 190, summaryY, { align: 'right' });
+    summaryY += 8;
+
+    if (discountAmount > 0) {
+      doc.text(`Discount (${entry.discountPercentage}%):`, 120, summaryY);
+      doc.text(`-${formatCurrency(discountAmount).replace('₹', 'Rs ')}`, 190, summaryY, { align: 'right' });
+      summaryY += 8;
+    }
+
+    doc.text(`GST (${entry.gstPercentage}%):`, 120, summaryY);
+    doc.text(`+${formatCurrency(entry.gstAmount).replace('₹', 'Rs ')}`, 190, summaryY, { align: 'right' });
+    summaryY += 8;
+
+    doc.setFont('helvetica', 'bold');
+    doc.text(`Total Amount:`, 120, summaryY);
+    doc.text(formatCurrency(finalTotal).replace('₹', 'Rs '), 190, summaryY, { align: 'right' });
+    summaryY += 8;
+    
+    doc.setFont('helvetica', 'normal');
+    doc.text(`Paid Amount:`, 120, summaryY);
+    doc.text(formatCurrency(paid).replace('₹', 'Rs '), 190, summaryY, { align: 'right' });
+    summaryY += 4;
 
     doc.setLineWidth(0.2);
-    doc.line(120, finalY + 20, 190, finalY + 20);
-
-    let offsetSummary = finalY + 20;
+    doc.line(120, summaryY, 190, summaryY);
+    summaryY += 6;
 
     if (advance > 0) {
        doc.setFont('helvetica', 'bold');
        doc.setTextColor(34, 197, 94); // Green
-       doc.text(`Advance Amount:`, 120, offsetSummary + 6);
-       doc.text(formatCurrency(advance).replace('₹', 'Rs '), 190, offsetSummary + 6, { align: 'right' });
+       doc.text(`Advance Amount:`, 120, summaryY);
+       doc.text(formatCurrency(advance).replace('₹', 'Rs '), 190, summaryY, { align: 'right' });
        
        doc.setTextColor(0, 0, 0);
        doc.setFont('helvetica', 'normal');
-       doc.text(`Pending Balance:`, 120, offsetSummary + 14);
-       doc.text(formatCurrency(0).replace('₹', 'Rs '), 190, offsetSummary + 14, { align: 'right' });
+       doc.text(`Pending Balance:`, 120, summaryY + 8);
+       doc.text(formatCurrency(0).replace('₹', 'Rs '), 190, summaryY + 8, { align: 'right' });
     } else {
        doc.setFont('helvetica', 'bold');
        doc.setTextColor(239, 68, 68); // Red
-       doc.text(`Pending Balance:`, 120, offsetSummary + 6);
-       doc.text(formatCurrency(pending).replace('₹', 'Rs '), 190, offsetSummary + 6, { align: 'right' });
+       doc.text(`Pending Balance:`, 120, summaryY);
+       doc.text(formatCurrency(pending).replace('₹', 'Rs '), 190, summaryY, { align: 'right' });
     }
     
+    const finalSummaryY = advance > 0 ? summaryY + 8 : summaryY;
+
     // Notes & Warranty
     doc.setTextColor(0, 0, 0);
     doc.setFont('helvetica', 'bold');
@@ -359,21 +387,23 @@ export default function Entries() {
     doc.text('1. All disputes are subject to local jurisdiction.', 20, noteY + 6);
     doc.text('2. Please keep the bill for any returns or exchanges.', 20, noteY + 12);
     
+    const footerY = Math.max(noteY + 20, finalSummaryY + 20);
+    
     // Footer & Signature
     doc.setFont('helvetica', 'bold');
-    doc.text('For VISHWAKARMA LED', 190, finalY + 50, { align: 'right' });
+    doc.text('For VISHWAKARMA LED', 190, footerY, { align: 'right' });
     
     if (savedSignature) {
       try {
         // Place signature above the Authorized Signatory text
-        doc.addImage(savedSignature, 'PNG', 150, finalY + 53, 40, 20);
+        doc.addImage(savedSignature, 'PNG', 150, footerY + 3, 40, 20);
       } catch (e) {
         console.error('Failed to add signature', e);
       }
     }
     
     doc.setFont('helvetica', 'normal');
-    doc.text('Authorized Signatory', 190, finalY + 75, { align: 'right' });
+    doc.text('Authorized Signatory', 190, footerY + 25, { align: 'right' });
 
     // Social Media / Contact Info at bottom
     doc.setFontSize(10);
@@ -393,7 +423,7 @@ export default function Entries() {
     return doc;
   };
 
-  const sendWhatsApp = (entry: typeof entries[0]) => {
+  const sendWhatsApp = async (entry: typeof entries[0]) => {
     if (!entry.whatsappNumber) {
       alert("Please add a WhatsApp number for this customer first.");
       return;
@@ -409,6 +439,9 @@ export default function Entries() {
     const shopNameMsg = settings?.shopName || 'VISHWAKARMA LED';
     const shopAddressMsg = settings?.shopAddress ? `*Shop Address:* ${settings.shopAddress}\n` : '';
 
+    const subtotalAmount = entry.quantity * entry.price;
+    const discountAmount = entry.discountAmount || 0;
+
     const message = `*${shopNameMsg}*
 _Tax Invoice Details_
 
@@ -421,6 +454,8 @@ _Tax Invoice Details_
 *Product:* ${entry.productName}
 *Quantity:* ${entry.quantity}
 *Price/Unit:* ${formatCurrency(entry.price)}
+*Subtotal:* ${formatCurrency(subtotalAmount)}
+${discountAmount > 0 ? `*Discount (${entry.discountPercentage}%):* -${formatCurrency(discountAmount)}\n` : ''}*GST (${entry.gstPercentage}%):* +${formatCurrency(entry.gstAmount)}
 *Total Amount:* ${formatCurrency(entry.finalTotal)}
 *Advance Paid:* ${formatCurrency(entry.paidAmount || 0)}
 *Pending Balance:* ${formatCurrency(Math.max(0, entry.finalTotal - (entry.paidAmount || 0)))}
@@ -432,19 +467,37 @@ Thank you for your business!`;
 
     try {
       const doc = generateInvoiceDoc(entry);
+      const pdfBlob = doc.output('blob');
       
       const cleanNumber = entry.whatsappNumber.replace(/\D/g, '');
       const finalNumber = cleanNumber.length === 10 ? `91${cleanNumber}` : cleanNumber;
+      
+      const file = new File([pdfBlob], fileName, { type: 'application/pdf' });
+      
+      // Attempt native share if supported (Mobile devices)
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        try {
+          await navigator.share({
+            files: [file],
+            title: 'Tax Invoice',
+            text: message
+          });
+          return; // Stop here if share was successful
+        } catch (shareErr) {
+          console.log("Share failed or cancelled, falling back...", shareErr);
+        }
+      }
+      
       const encodedMessage = encodeURIComponent(message);
 
-      // Download the PDF directly
+      // Download the PDF directly for Desktop fallback
       doc.save(fileName);
       
       // Open WhatsApp directly without any delay to bypass popup blockers
       window.open(`https://wa.me/${finalNumber}?text=${encodedMessage}`, '_blank');
       
       setTimeout(() => {
-        alert('✅ Invoice PDF Download ho gaya hai!\n\nCustomer ka WhatsApp open ho raha hai.\n\nBrowser ki security restrictions ki wajah se PDF chat mein auto-attach nahi hota. Kripya apne WhatsApp chat mein "Attachment (📎)" button daba kar abhi download hui PDF manually bhej dein.');
+        alert('✅ Invoice PDF Download ho gaya hai!\n\nDesktop security ki wajah se PDF automatic WhatsApp me attach nahi hota. Kripya chat me "Attachment (📎)" par click karke PDF bhej dein.');
       }, 1000);
       
     } catch (err) {
@@ -470,7 +523,9 @@ Thank you for your business!`;
       Product: e.productName,
       Quantity: e.quantity,
       Price: e.price,
-      'Total Amount': e.totalAmount,
+      'Discount %': e.discountPercentage || 0,
+      'Discount Amt': e.discountAmount || 0,
+      'Subtotal': e.totalAmount,
       'GST %': e.gstPercentage,
       'GST Amount': e.gstAmount,
       'Final Total': e.finalTotal,
@@ -485,9 +540,11 @@ Thank you for your business!`;
     XLSX.writeFile(wb, 'business_entries.xlsx');
   };
 
-  const calculatedTotal = (Number(quantity) || 0) * (Number(price) || 0);
-  const calculatedGST = (calculatedTotal * (Number(gstPercentage) || 0)) / 100;
-  const calculatedFinal = calculatedTotal + calculatedGST;
+  const subtotal = (Number(quantity) || 0) * (Number(price) || 0);
+  const calculatedDiscount = (subtotal * (Number(discountPercentage) || 0)) / 100;
+  const calculatedTotalAfterDiscount = subtotal - calculatedDiscount;
+  const calculatedGST = (calculatedTotalAfterDiscount * (Number(gstPercentage) || 0)) / 100;
+  const calculatedFinal = calculatedTotalAfterDiscount + calculatedGST;
   const calculatedPending = Math.max(0, calculatedFinal - (Number(paidAmount) || 0));
 
   return (
@@ -605,6 +662,18 @@ Thank you for your business!`;
                   />
                 </div>
                 <div className="space-y-2">
+                  <Label htmlFor="discount">Discount Percentage (%)</Label>
+                  <Input
+                    id="discount"
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="any"
+                    value={discountPercentage}
+                    onChange={(e) => setDiscountPercentage(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-2">
                   <Label htmlFor="gst">GST Percentage (%)</Label>
                   <Input
                     id="gst"
@@ -630,14 +699,18 @@ Thank you for your business!`;
               </div>
 
               <div className="p-4 bg-gray-50 rounded-lg dark:bg-gray-800/50 flex flex-col xl:flex-row gap-6 justify-between items-center border border-gray-100 dark:border-gray-800">
-                <div className="grid grid-cols-2 sm:grid-cols-5 gap-4 sm:gap-8 text-center sm:text-left w-full xl:w-auto">
+                <div className="grid grid-cols-2 sm:grid-cols-6 gap-4 sm:gap-8 text-center sm:text-left w-full xl:w-auto">
                    <div>
                      <p className="text-xs text-gray-500 mb-1">Subtotal</p>
-                     <p className="font-medium text-gray-900 dark:text-gray-100">{formatCurrency(calculatedTotal)}</p>
+                     <p className="font-medium text-gray-900 dark:text-gray-100">{formatCurrency(subtotal)}</p>
                    </div>
                    <div>
-                     <p className="text-xs text-gray-500 mb-1">GST</p>
-                     <p className="font-medium text-gray-900 dark:text-gray-100">{formatCurrency(calculatedGST)}</p>
+                     <p className="text-xs text-orange-500 mb-1">Disc ({parseFloat(discountPercentage.toString() || '0')}%)</p>
+                     <p className="font-medium text-orange-600 dark:text-orange-400">-{formatCurrency(calculatedDiscount)}</p>
+                   </div>
+                   <div>
+                     <p className="text-xs text-gray-500 mb-1">GST ({parseFloat(gstPercentage.toString() || '0')}%)</p>
+                     <p className="font-medium text-gray-900 dark:text-gray-100">+{formatCurrency(calculatedGST)}</p>
                    </div>
                    <div>
                      <p className="text-xs text-gray-500 mb-1">Final Total</p>
@@ -682,19 +755,24 @@ Thank you for your business!`;
             <div className="flex items-center gap-2">
               <Input
                 type="date"
-                value={filterDateFrom}
-                onChange={(e) => setFilterDateFrom(e.target.value)}
-                title="Start Date"
+                value={filterDate}
+                onChange={(e) => setFilterDate(e.target.value)}
+                title="Filter by Date"
                 className="w-full sm:w-auto"
               />
-              <span className="text-gray-500 text-sm">to</span>
-              <Input
-                type="date"
-                value={filterDateTo}
-                onChange={(e) => setFilterDateTo(e.target.value)}
-                title="End Date"
-                className="w-full sm:w-auto"
-              />
+              {filterDate && (
+                 <Button variant="ghost" size="sm" onClick={() => setFilterDate('')} className="px-2">
+                   Clear
+                 </Button>
+              )}
+              <Button
+                variant="outline"
+                size="icon"
+                onClick={() => setSortOrder(sortOrder === 'desc' ? 'asc' : 'desc')}
+                title={`Sort by Date: ${sortOrder === 'desc' ? 'Newest First' : 'Oldest First'}`}
+              >
+                {sortOrder === 'desc' ? <ArrowDown className="w-4 h-4" /> : <ArrowUp className="w-4 h-4" />}
+              </Button>
             </div>
           </div>
           <div className="text-sm text-gray-500 font-medium">

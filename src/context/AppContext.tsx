@@ -11,6 +11,8 @@ export interface Entry {
   productName: string;
   quantity: number;
   price: number;
+  discountPercentage?: number;
+  discountAmount?: number;
   gstPercentage: number;
   totalAmount: number;
   gstAmount: number;
@@ -37,8 +39,8 @@ interface AppState {
   entries: Entry[];
   payments: PaymentRecord[];
   settings: AppSettings;
-  addEntry: (entry: Omit<Entry, 'id' | 'invoiceNumber' | 'totalAmount' | 'gstAmount' | 'finalTotal' | 'pendingAmount'>) => void;
-  updateEntry: (id: string, entry: Omit<Entry, 'id' | 'invoiceNumber' | 'totalAmount' | 'gstAmount' | 'finalTotal' | 'pendingAmount'>) => void;
+  addEntry: (entry: Omit<Entry, 'id' | 'invoiceNumber' | 'totalAmount' | 'gstAmount' | 'finalTotal' | 'pendingAmount' | 'discountAmount'>) => void;
+  updateEntry: (id: string, entry: Omit<Entry, 'id' | 'invoiceNumber' | 'totalAmount' | 'gstAmount' | 'finalTotal' | 'pendingAmount' | 'discountAmount'>) => void;
   deleteEntry: (id: string) => void;
   addPayment: (username: string, amount: number, date?: string) => void;
   updateSettings: (settings: AppSettings) => void;
@@ -58,8 +60,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setSettings(newSettings);
   };
 
-  const addEntry = (data: Omit<Entry, 'id' | 'invoiceNumber' | 'totalAmount' | 'gstAmount' | 'finalTotal' | 'pendingAmount'>) => {
-    const totalAmount = data.quantity * data.price;
+  const addEntry = (data: Omit<Entry, 'id' | 'invoiceNumber' | 'totalAmount' | 'gstAmount' | 'finalTotal' | 'pendingAmount' | 'discountAmount'>) => {
+    const subtotal = data.quantity * data.price;
+    const discountAmount = (subtotal * (data.discountPercentage || 0)) / 100;
+    const totalAmount = subtotal - discountAmount;
     const gstAmount = (totalAmount * data.gstPercentage) / 100;
     const finalTotal = totalAmount + gstAmount;
     const pendingAmount = Math.max(0, finalTotal - (data.paidAmount || 0));
@@ -67,6 +71,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const newEntry: Entry = {
       ...data,
       paidAmount: data.paidAmount || 0,
+      discountPercentage: data.discountPercentage || 0,
+      discountAmount,
       id: crypto.randomUUID(),
       invoiceNumber: generateInvoiceNumber(),
       totalAmount,
@@ -78,18 +84,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setEntries((prev) => [newEntry, ...prev]);
   };
 
-  const updateEntry = (id: string, data: Omit<Entry, 'id' | 'invoiceNumber' | 'totalAmount' | 'gstAmount' | 'finalTotal' | 'pendingAmount'>) => {
+  const updateEntry = (id: string, data: Omit<Entry, 'id' | 'invoiceNumber' | 'totalAmount' | 'gstAmount' | 'finalTotal' | 'pendingAmount' | 'discountAmount'>) => {
     setEntries((prev) =>
       prev.map((entry) => {
         if (entry.id === id) {
-          const totalAmount = data.quantity * data.price;
+          const subtotal = data.quantity * data.price;
+          const discountAmount = (subtotal * (data.discountPercentage || 0)) / 100;
+          const totalAmount = subtotal - discountAmount;
           const gstAmount = (totalAmount * data.gstPercentage) / 100;
           const finalTotal = totalAmount + gstAmount;
           const pendingAmount = Math.max(0, finalTotal - (data.paidAmount || 0));
+          
           return {
             ...entry,
             ...data,
             paidAmount: data.paidAmount || 0,
+            discountPercentage: data.discountPercentage || 0,
+            discountAmount,
             totalAmount,
             gstAmount,
             finalTotal,
